@@ -1,5 +1,5 @@
 import api, { route } from '@forge/api';
-import kvs from '@forge/kvs';
+import { kvs } from '@forge/kvs';
 
 function extractTextFromAdf(node) {
   if (!node) return '';
@@ -594,7 +594,10 @@ export function createAtlassianDeps(runtimeContext = null) {
     async getKvs(key) {
       try {
         return await kvs.get(key);
-      } catch {
+      } catch (err) {
+        if (err?.code !== 'KEY_NOT_FOUND') {
+          console.error('KVS get failed', key, err?.code || err?.message || err);
+        }
         return null;
       }
     },
@@ -603,7 +606,8 @@ export function createAtlassianDeps(runtimeContext = null) {
       try {
         await kvs.set(key, value);
         return true;
-      } catch {
+      } catch (err) {
+        console.error('KVS set failed', key, err?.code || err?.message || err);
         return false;
       }
     },
