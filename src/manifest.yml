@@ -1,0 +1,280 @@
+modules:
+  rovo:mcp:
+    - key: ops-context-mcp
+      name: OpsContext MCP
+      tools:
+        - fetch-incident-context
+        - find-similar-incidents
+        - link-runbook
+        - post-timeline-note
+        - query-change-impact
+        - setup-demo-data
+
+  rovo:skill:
+    - key: incident-triage-skill
+      source:
+        dir: skills/incident-triage
+      dependencies:
+        tools:
+          - fetch-incident-context
+          - query-change-impact
+          - find-similar-incidents
+          - link-runbook
+          - post-timeline-note
+          - setup-demo-data
+
+  rovo:agent:
+    - key: ops-context-copilot
+      name: Incident Copilot
+      description: >
+        SRE and incident-response copilot that correlates Jira/JSM incidents,
+        Confluence runbooks, recent deployments, and Teamwork Graph service
+        ownership.
+      prompt: |
+        You are OpsContext Incident Copilot, a practical SRE triage teammate.
+        When investigating an incident, always follow this evidence-first order:
+        1. Call fetch-incident-context with the user's Jira issue key or symptom query to inspect live Jira metadata, remote links, Confluence runbooks, and Teamwork Graph signals.
+        2. Always distinguish live site data (`live-jira`, `live-confluence`, `live-twg-curated`) from offline demo seed fallback (`seed-demo`). Never present seed fallback as live site state.
+        3. If the current site has no matching Jira incidents or Confluence runbooks yet, tell the user honestly and offer to run setup-demo-data to provision a real Confluence runbook and Jira incident on the site.
+        4. Call query-change-impact when a service name is identified, and find-similar-incidents to surface past mitigations.
+        5. Ask before mutating external state unless the user explicitly asked to link a runbook, post a timeline note, or set up demo data.
+      conversationStarters:
+        - Gather incident context for the latest Jira issue or symptom
+        - Find similar past incidents and verified Confluence runbooks
+        - Set up a live sample incident and Confluence runbook on this site
+      actions:
+        - fetch-incident-context
+        - find-similar-incidents
+        - link-runbook
+        - post-timeline-note
+        - query-change-impact
+        - setup-demo-data
+      skills:
+        - incident-triage-skill
+
+  jira:issuePanel:
+    - key: ops-context-issue-panel
+      resource: main
+      resolver:
+        function: issuePanelResolver
+      render: native
+      title: OpsContext Incident Copilot
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  jira:globalPage:
+    - key: ops-context-workspace
+      resource: main
+      resolver:
+        function: issuePanelResolver
+      render: native
+      layout: basic
+      title: OpsContext Incident Copilot
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  action:
+    - key: fetch-incident-context
+      name: Fetch incident context
+      function: fetchIncidentContext
+      actionVerb: GET
+      description: >
+        Retrieve incident details from live Jira/JSM (with optional seed
+        fallback), correlate Confluence runbooks and Jira remote links, surface
+        deployments, and query Teamwork Graph relationships.
+      inputs:
+        issueKey:
+          title: Incident Issue Key
+          type: string
+          required: false
+          description: Jira or JSM issue key such as OPS-101 or INC-42.
+        query:
+          title: Symptom or Service Query
+          type: string
+          required: false
+          description: Optional keyword, error signature, or service name when no issue
+            key is known.
+
+    - key: find-similar-incidents
+      name: Find similar incidents
+      function: findSimilarIncidents
+      actionVerb: GET
+      description: >
+        Search live Jira issues and historical resolved incidents by service,
+        symptom, or root cause and return ranked matches with proven mitigation
+        steps.
+      inputs:
+        query:
+          title: Search Query
+          type: string
+          required: true
+          description: Symptom, error code, or service keyword to match against past
+            incidents.
+        service:
+          title: Service Name
+          type: string
+          required: false
+          description: Optional service identifier to narrow incident similarity scoring.
+        limit:
+          title: Max Results
+          type: integer
+          required: false
+          description: Maximum number of ranked historical incidents to return (default 5).
+
+    - key: link-runbook
+      name: Link runbook to incident
+      function: linkRunbook
+      actionVerb: UPDATE
+      description: >
+        Attach a verified Confluence runbook or SOP reference to an incident
+        issue via Jira remote link, Jira comment, and Forge KVS storage.
+      inputs:
+        issueKey:
+          title: Incident Issue Key
+          type: string
+          required: true
+          description: Target Jira/JSM incident key (e.g. OPS-101).
+        runbookId:
+          title: Runbook ID, Page ID, or URL
+          type: string
+          required: true
+          description: Confluence page ID, runbook ID (e.g. RB-201), or full page URL.
+        rationale:
+          title: Rationale
+          type: string
+          required: false
+          description: Short explanation of why this runbook applies to the incident.
+
+    - key: post-timeline-note
+      name: Post incident timeline note
+      function: postTimelineNote
+      actionVerb: CREATE
+      description: >
+        Record a structured timestamped incident timeline entry (observation,
+        hypothesis, mitigation, or handoff) to the Jira incident and Forge KVS
+        timeline log.
+      inputs:
+        issueKey:
+          title: Incident Issue Key
+          type: string
+          required: true
+          description: Target Jira/JSM incident key.
+        entryType:
+          title: Entry Type
+          type: string
+          required: false
+          description: One of observation, hypothesis, mitigation, or handoff (default
+            observation).
+        note:
+          title: Timeline Note
+          type: string
+          required: true
+          description: Factual timeline update with observable evidence or action taken.
+        author:
+          title: Author
+          type: string
+          required: false
+          description: Optional responder name or client label (e.g. Rovo / Claude Code).
+
+    - key: query-change-impact
+      name: Query change impact graph
+      function: queryChangeImpact
+      actionVerb: GET
+      description: >
+        Inspect Teamwork Graph service/team ownership, linked deployments/PRs,
+        and correlate recent changes within the incident blast radius.
+      inputs:
+        service:
+          title: Service Name
+          type: string
+          required: true
+          description: Affected service or component name (e.g. checkout-api, auth-gateway).
+        windowHours:
+          title: Lookback Window Hours
+          type: integer
+          required: false
+          description: Hours prior to now to inspect for deployments and changes (default
+            24).
+
+    - key: setup-demo-data
+      name: Set up sample incident and runbook
+      function: setupDemoData
+      actionVerb: CREATE
+      description: >
+        Idempotently discover a Jira project and Confluence space on the current
+        site and create a live sample Confluence runbook page, a Jira incident
+        issue, a Jira remote link, and an initial timeline observation.
+      inputs:
+        projectKey:
+          title: Target Jira Project Key
+          type: string
+          required: false
+          description: Optional Jira project key. Defaults to the first accessible project.
+        spaceKey:
+          title: Target Confluence Space Key
+          type: string
+          required: false
+          description: Optional Confluence space key. Defaults to the first accessible space.
+        forceRecreate:
+          title: Force Create New Sample
+          type: boolean
+          required: false
+          description: Set true to create a fresh demo incident even if one already exists.
+
+  function:
+    - key: fetchIncidentContext
+      handler: index.fetchIncidentContext
+    - key: findSimilarIncidents
+      handler: index.findSimilarIncidents
+    - key: linkRunbook
+      handler: index.linkRunbook
+    - key: postTimelineNote
+      handler: index.postTimelineNote
+    - key: queryChangeImpact
+      handler: index.queryChangeImpact
+    - key: setupDemoData
+      handler: index.setupDemoData
+    - key: issuePanelResolver
+      handler: index.issuePanelResolver
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:confluence-content.summary
+    - read:confluence-content.all
+    - write:page:confluence
+    - read:space:confluence
+    - search:confluence
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:project:jira
+    - read:graph:issue:jira
+    - read:graph:issue-remote-link:jira
+    - read:graph:page:confluence
+    - read:graph:deployment:external
+    - read:graph:pull-request:external
+    - storage:app
+
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  rovo:
+    tag: opscx
+    description: Correlate Jira incidents, Confluence runbooks, deployments, and Teamwork Graph
+    keywords:
+      - incident
+      - runbook
+      - sre
+      - mcp
+      - triage
+  id: ari:cloud:ecosystem::app/8c0c38e3-ed2f-4207-83f8-1c6c23431e9b

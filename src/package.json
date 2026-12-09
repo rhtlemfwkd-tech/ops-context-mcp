@@ -1,0 +1,21 @@
+{
+  "name": "ops-context-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpsContext MCP — Incident & Runbook Context Server for Atlassian Rovo Studio and external MCP clients",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@forge/cli": "^16.1.0"
+  }
+}
