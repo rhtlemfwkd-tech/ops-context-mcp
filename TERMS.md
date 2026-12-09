@@ -1,7 +1,7 @@
 # Terms of Service — OpsContext MCP
 
 **Effective date:** 2026-12-09  
-**Operator / Publisher:** Gonus (`https://github.com/rhtlemfwkd-tech/ops-context-mcp`)
+**Operator / Publisher:** rhtlemfwkd-tech (`https://github.com/rhtlemfwkd-tech/ops-context-mcp`)
 
 ## 1. Acceptance of Terms
 
